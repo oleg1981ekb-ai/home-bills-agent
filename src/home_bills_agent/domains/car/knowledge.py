@@ -19,7 +19,74 @@ class TOEntry:
     fluids: tuple[str, ...] = ()  # reference fluid volumes
 
 
-# Representative placeholder entries — replace with model-specific data.
+# Skywell ET5 (electric) service schedule — based on typical Chinese EV maintenance.
+# Interval: 10,000 km or 12 months.
+SKYWELL_ET5_ENTRIES: list[TOEntry] = [
+    TOEntry(
+        service_number=1,
+        mileage_target=10000,
+        works=(
+            "Диагностика высоковольтной системы (батарея, двигатель, инвертор)",
+            "Проверка состояния тормозных колодок и дисков (рекуперация снижает износ)",
+            "Проверка уровня и состояния охлаждающей жидкости системы термоманеджмента",
+            "Проверка 12-В аккумулятора",
+            "Проверка давления и состояния шин, ротация при необходимости",
+            "Проверка подвески, рулевого управления, шаровиков",
+            "Проверка работы освещения, стеклоочистителей, климат-контроля",
+            "Замена салонного фильтра (рекомендуется ежегодно)",
+        ),
+        fluids=(
+            "Охлаждающая жидкость HV-системы: проверка уровня",
+            "Тормозная жидкость DOT 4: проверка уровня",
+        ),
+    ),
+    TOEntry(
+        service_number=2,
+        mileage_target=20000,
+        works=(
+            "Всё из ТО-1",
+            "Замена тормозной жидкости (каждые 2 года / 40 000 км)",
+            "Детальная диагностика батареи высокого напряжения (SOH, баланс ячеек)",
+            "Проверка герметичности системы охлаждения батареи",
+            "Проверка затяжки болтов крепления подрессоринных элементов",
+        ),
+        fluids=(
+            "Тормозная жидкость DOT 4: замена ~0.7 л",
+            "Охлаждающая жидкость HV-системы: проверка уровня",
+        ),
+    ),
+    TOEntry(
+        service_number=3,
+        mileage_target=40000,
+        works=(
+            "Всё из ТО-2",
+            "Замена охлаждающей жидкости системы термоманеджмента (каждые 4 года / 80 000 км)",
+            "Проверка и чистка контактов высоковольтных разъёмов",
+            "Оценка остаточного ресурса тормозных колодок/дисков",
+            "Проверка состояния приводов полуосей, ШРУС",
+        ),
+        fluids=(
+            "Охлаждающая жидкость HV-системы: замена ~5–6 л (зависит от конфигурации)",
+            "Тормозная жидкость DOT 4: замена ~0.7 л",
+        ),
+    ),
+    TOEntry(
+        service_number=4,
+        mileage_target=60000,
+        works=(
+            "Всё из ТО-1 (повтор базового цикла)",
+            "Глубокая диагностика HV-системы с чтением всех кодов ошибок",
+            "Проверка изоляции высоковольтной цепи",
+        ),
+        fluids=(
+            "Тормозная жидкость DOT 4: проверка уровня",
+            "Охлаждающая жидкость HV-системы: проверка уровня",
+        ),
+    ),
+]
+
+
+# Fallback generic entries for unknown models.
 DEFAULT_ENTRIES: list[TOEntry] = [
     TOEntry(
         service_number=1,
@@ -54,17 +121,31 @@ DEFAULT_ENTRIES: list[TOEntry] = [
 ]
 
 
+def get_entries_for_model(model: str) -> list[TOEntry]:
+    """Return TO entries for a specific car model.
+
+    Extend this mapping as new models are added.
+    """
+    model_lower = model.lower().strip()
+    if "skywell" in model_lower and "et5" in model_lower:
+        return SKYWELL_ET5_ENTRIES
+    # Add more model-specific entries here
+    return DEFAULT_ENTRIES
+
+
 class TOKnowledgeBase:
     """Lookup service entry by mileage.
 
     Separate from transport layer (BookingProvider) per ADR-0007.
     """
 
-    def __init__(self, entries: list[TOEntry] | None = None) -> None:
-        self._entries = sorted(
-            entries if entries is not None else DEFAULT_ENTRIES,
-            key=lambda e: e.mileage_target,
-        )
+    def __init__(self, entries: list[TOEntry] | None = None, model: str | None = None) -> None:
+        if entries is not None:
+            self._entries = sorted(entries, key=lambda e: e.mileage_target)
+        elif model is not None:
+            self._entries = get_entries_for_model(model)
+        else:
+            self._entries = DEFAULT_ENTRIES
 
     def upcoming_service(self, mileage: int, service_interval_km: int) -> TOEntry | None:
         """Return the next TO entry for the given mileage.

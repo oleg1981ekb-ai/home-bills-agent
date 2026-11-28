@@ -197,10 +197,21 @@ class ChanganExpocarProvider(BookingProvider):
         lines: list[str] = []
         lines.append("🔧 Заявка на ТО — Changan")
         lines.append(f"Авто: {request.user_id}")
-        if request.mileage is not None:
-            entry = self.knowledge.upcoming_service(mileage=request.mileage, service_interval_km=10000)
-            if entry is not None:
-                lines.append(self.knowledge.describe(entry))
+        if request.car_model:
+            lines.append(f"Модель: {request.car_model}")
+        kb = self.knowledge
+        entries = None
+        if request.car_model:
+            from home_bills_agent.domains.car.knowledge import get_entries_for_model
+
+            entries = get_entries_for_model(request.car_model)
+        entry = None
+        if entries is not None:
+            kb = TOKnowledgeBase(entries=entries)
+            if request.mileage is not None:
+                entry = kb.upcoming_service(mileage=request.mileage, service_interval_km=10000)
+        if entry is not None:
+            lines.append(kb.describe(entry))
         lines.append(f"Тип работ: {request.service_type}")
         lines.append(f"Время: {request.scheduled_at:%d.%m.%Y %H:%M}")
         lines.append(f"Примечания: {request.notes or '—'}")
