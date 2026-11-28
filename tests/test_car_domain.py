@@ -137,22 +137,34 @@ def test_fsm_states_exist():
 
 
 def test_knowledge_base_upcoming_service():
-    kb = TOKnowledgeBase()
-    # mileage 5000, interval 10000 -> next target 10000 -> TO-1
+    kb = TOKnowledgeBase(model="Skywell ET5")
+    # mileage 5000, interval 10000 -> next target 10000 -> TO-1 (10000)
     entry = kb.upcoming_service(mileage=5000, service_interval_km=10000)
     assert entry is not None
     assert entry.service_number == 1
-    # mileage 15000, interval 10000 -> next target 20000 -> TO-2 (at 25000)
+    # mileage 15000, interval 10000 -> next target 20000 -> TO-3 (20000)
     entry = kb.upcoming_service(mileage=15000, service_interval_km=10000)
     assert entry is not None
-    assert entry.service_number == 2
-    # mileage 40000, interval 10000 -> next target 50000 -> no entry
+    assert entry.service_number == 3
+    # mileage 40000, interval 10000 -> next target 50000 -> TO-6 (60000)
+    entry = kb.upcoming_service(mileage=40000, service_interval_km=10000)
+    assert entry is not None
+    assert entry.service_number == 6
+
+
+def test_knowledge_base_default_fallback():
+    kb = TOKnowledgeBase()
+    # mileage 5000 -> TO-1 (10000)
+    entry = kb.upcoming_service(mileage=5000, service_interval_km=10000)
+    assert entry is not None
+    assert entry.service_number == 1
+    # mileage 40000 -> next target 50000, no entry in default
     entry = kb.upcoming_service(mileage=40000, service_interval_km=10000)
     assert entry is None
 
 
 def test_knowledge_base_describe_contains_works():
-    kb = TOKnowledgeBase()
+    kb = TOKnowledgeBase(model="Skywell ET5")
     entry = kb.upcoming_service(mileage=5000, service_interval_km=10000)
     assert entry is not None
     text = kb.describe(entry)

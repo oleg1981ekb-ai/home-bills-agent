@@ -19,68 +19,92 @@ class TOEntry:
     fluids: tuple[str, ...] = ()  # reference fluid volumes
 
 
-# Skywell ET5 (electric) service schedule — based on typical Chinese EV maintenance.
-# Interval: 10,000 km or 12 months.
+# Skywell ET5 (electric) service schedule — from official Skywell sources
+# (skywell.com.tr maintenance, 2025-05-30; Skywell maintenance booklet, 2026-09).
+# Intervals: 15,000 km / 6 months (general), 40,000 km / 24 months (fluids/HV),
+# 10,000 km / 12 months (oil filter), 20,000 km (tire rotation), 30,000 km
+# (brakes/regenerative/V6), 60,000 km (air filters/HV).
 SKYWELL_ET5_ENTRIES: list[TOEntry] = [
     TOEntry(
         service_number=1,
         mileage_target=10000,
         works=(
-            "Диагностика высоковольтной системы (батарея, двигатель, инвертор)",
-            "Проверка состояния тормозных колодок и дисков (рекуперация снижает износ)",
-            "Проверка уровня и состояния охлаждающей жидкости системы термоманеджмента",
-            "Проверка 12-В аккумулятора",
-            "Проверка давления и состояния шин, ротация при необходимости",
-            "Проверка подвески, рулевого управления, шаровиков",
-            "Проверка работы освещения, стеклоочистителей, климат-контроля",
-            "Замена салонного фильтра (рекомендуется ежегодно)",
+            "General inspection: brakes (pads/discs), 12V battery, tires",
+            "HV-system (motor/battery) inspection",
+            "Coolant level check (HV/battery)",
+            "Brake fluid (DOT 4) level check",
+            "Software update check",
         ),
         fluids=(
-            "Охлаждающая жидкость HV-системы: проверка уровня",
-            "Тормозная жидкость DOT 4: проверка уровня",
+            "Масло двигателя 5W-30: 3.5 л (for ICE)",
+            "Тормозная жидкость DOT 4: level check",
+            "Охлаждающая жидкость HV-системы: level check",
         ),
     ),
     TOEntry(
         service_number=2,
-        mileage_target=20000,
+        mileage_target=15000,
         works=(
-            "Всё из ТО-1",
-            "Замена тормозной жидкости (каждые 2 года / 40 000 км)",
-            "Детальная диагностика батареи высокого напряжения (SOH, баланс ячеек)",
-            "Проверка герметичности системы охлаждения батареи",
-            "Проверка затяжки болтов крепления подрессоринных элементов",
+            "All of TO-1",
+            "Tire pressure & uneven wear check; camera/visibility checks",
+            "Software check/update",
         ),
         fluids=(
-            "Тормозная жидкость DOT 4: замена ~0.7 л",
-            "Охлаждающая жидкость HV-системы: проверка уровня",
+            "Салонный фильтр (replace if needed)",
+            "Тормозная жидкость DOT 4: level check",
         ),
     ),
     TOEntry(
         service_number=3,
-        mileage_target=40000,
+        mileage_target=20000,
         works=(
-            "Всё из ТО-2",
-            "Замена охлаждающей жидкости системы термоманеджмента (каждые 4 года / 80 000 км)",
-            "Проверка и чистка контактов высоковольтных разъёмов",
-            "Оценка остаточного ресурса тормозных колодок/дисков",
-            "Проверка состояния приводов полуосей, ШРУС",
+            "All of TO-2",
+            "Tire rotation",
+            "Charging port, battery connections, electrical contact points",
         ),
         fluids=(
-            "Охлаждающая жидкость HV-системы: замена ~5–6 л (зависит от конфигурации)",
-            "Тормозная жидкость DOT 4: замена ~0.7 л",
+            "Тормозная жидкость DOT 4: replace",
+            "Oil filter: check/replace",
         ),
     ),
     TOEntry(
         service_number=4,
-        mileage_target=60000,
+        mileage_target=30000,
         works=(
-            "Всё из ТО-1 (повтор базового цикла)",
-            "Глубокая диагностика HV-системы с чтением всех кодов ошибок",
-            "Проверка изоляции высоковольтной цепи",
+            "All of TO-3",
+            "Brake pads/discs check; regenerative braking test",
+            "Cabin filter check",
+            "EV motor & powertrain components check",
         ),
         fluids=(
-            "Тормозная жидкость DOT 4: проверка уровня",
-            "Охлаждающая жидкость HV-системы: проверка уровня",
+            "Тормозная жидкость DOT 4: replace",
+            "Transmission/gear oil 75W/90: check/replace",
+        ),
+    ),
+    TOEntry(
+        service_number=5,
+        mileage_target=40000,
+        works=(
+            "All of TO-4",
+            "Brake fluid DOT 4 replacement",
+            "Transmission/gear oil 75W/90 check/replace",
+        ),
+        fluids=(
+            "Френ Hidroliği Kontrolü: DOT4",
+            "Tahrik Mili (Şanzıman) Yağı: 75W/90",
+        ),
+    ),
+    TOEntry(
+        service_number=6,
+        mileage_target=60000,
+        works=(
+            "All of TO-5",
+            "Air filter replacement",
+            "EV motor, inverter, battery sensors detailed check",
+        ),
+        fluids=(
+            "Antifreeze: check",
+            "Brake fluid: check",
         ),
     ),
 ]
