@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from home_bills_agent.domains.car.anomaly import can_detect_anomaly, is_mileage_anomaly
 from home_bills_agent.domains.car.fsm import CarState
+from home_bills_agent.domains.car.knowledge import TOKnowledgeBase
 from home_bills_agent.domains.car.models import Base as CarBase
 from home_bills_agent.domains.car.models import (
     CarProfile,
@@ -21,6 +22,7 @@ from home_bills_agent.domains.car.models import (
 from home_bills_agent.providers.car_service import (
     BookingRequest,
     BookingResult,
+    ChanganExpocarProvider,
     TelegramBookingProvider,
 )
 
@@ -132,3 +134,60 @@ def test_fsm_states_exist():
     assert CarState.WAITING_MILEAGE is not None
     assert CarState.ANOMALY_CHECK is not None
     assert CarState.BOOKING_CONFIRMED is not None
+
+
+def test_knowledge_base_upcoming_service():
+    kb = TOKnowledgeBase()
+    # mileage 5000, interval 10000 -> next target 10000 -> TO-1
+    entry = kb.upcoming_service(mileage=5000, service_interval_km=10000)
+    assert entry is not None
+    assert entry.service_number == 1
+    # mileage 15000, interval 10000 -> next target 20000 -> TO-2 (at 25000)
+    entry = kb.upcoming_service(mileage=15000, service_interval_km=10000)
+    assert entry is not None
+    assert entry.service_number == 2
+    # mileage 40000, interval 10000 -> next target 50000 -> no entry
+    entry = kb.upcoming_service(mileage=40000, service_interval_km=10000)
+    assert entry is None
+
+
+def test_knowledge_base_describe_contains_works():
+    kb = TOKnowledgeBase()
+    entry = kb.upcoming_service(mileage=5000, service_interval_km=10000)
+    assert entry is not None
+    text = kb.describe(entry)
+    assert "ТО-1" in text
+    assert "Масло двигателя" in text
+
+
+def test_provider_changan_dry_run():
+    provider = ChanganExpocarProvider(dry_run=True, auto_send=False)
+    req = BookingRequest(
+        user_id="u1",
+        car_profile_id=1,
+        service_type="ТО-1",
+        estimated_cost=None,
+        scheduled_at=datetime(2026, 12, 1, 10, 0),
+        mileage=5000,
+    )
+    result = asyncio.run(provider.book(req))
+    assert result.ok is True
+    assert result.dry_run is True
+    message = asyncio.run(provider.generate_booking_message(req))
+    assert "changan-krd.ru" in message
+    assert "Ссылка на форму дилера" in message
+
+
+def test_provider_changan_real_post_disabled():
+    provider = ChanganExpocarProvider(dry_run=False, auto_send=True)
+    req = BookingRequest(
+        user_id="u1",
+        car_profile_id=1,
+        service_type="ТО-1",
+        estimated_cost=None,
+        scheduled_at=datetime(2026, 12, 1, 10, 0),
+    )
+    result = asyncio.run(provider.book(req))
+    assert result.ok is False
+    assert result.error is not None
+    assert "CHANGAN_REAL_POST" in result.error

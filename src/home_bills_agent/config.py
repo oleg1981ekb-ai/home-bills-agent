@@ -54,9 +54,13 @@ class Settings:
 
     # Car service agent (Car Service Agent) settings
     CAR_SERVICE_REMIND_BEFORE_KM: int = 1000
-    CAR_BOOKING_PROVIDER: str = "telegram"  # telegram | whatsapp | yclients
+    CAR_BOOKING_PROVIDER: str = "telegram"  # telegram | whatsapp | yclients | changan
     CAR_DRY_RUN: bool = False
     CAR_AUTO_SEND: bool = False
+
+    # Changan dealer booking settings (ADR-0007)
+    CHANGAN_FORM_URL: str = "https://changan-krd.ru"
+    CHANGAN_REAL_POST: bool = False
 
     # Whitelist of allowed users (TELEGRAM_USER_ID)
     WHITELISTED_USERS: list[str] = field(default_factory=list)
@@ -122,6 +126,12 @@ class Settings:
         )
         self.CAR_AUTO_SEND = (
             env.get("CAR_AUTO_SEND", str(self.CAR_AUTO_SEND)).lower() in ("true", "1", "yes")
+        )
+        self.CHANGAN_REAL_POST = (
+            env.get("CHANGAN_REAL_POST", str(self.CHANGAN_REAL_POST)).lower() in ("true", "1", "yes")
+        )
+        self.CHANGAN_FORM_URL = env.get(
+            "CHANGAN_FORM_URL", self.CHANGAN_FORM_URL
         )
         whitelist = env.get("WHITELISTED_USERS", "")
         self.WHITELISTED_USERS = [u.strip() for u in whitelist.split(",") if u.strip()]

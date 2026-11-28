@@ -10,6 +10,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 
+from home_bills_agent.domains.car.knowledge import TOKnowledgeBase
+
 
 @dataclass
 class BookingRequest:
@@ -22,6 +24,8 @@ class BookingRequest:
     scheduled_at: datetime
     slot_token: str | None = None
     notes: str | None = None
+    mileage: int | None = None
+    car_model: str | None = None
 
 
 @dataclass
@@ -125,3 +129,81 @@ class TelegramBookingProvider(BookingProvider):
             f"Предпочтительное время: {request.scheduled_at:%d.%m.%Y %H:%M}\n"
             f"Примечания: {request.notes or '—'}\n"
         )
+
+
+class ChanganExpocarProvider(BookingProvider):
+    """Changan dealer booking via feedback form (changan-krd.ru).
+
+    DRY_RUN-first: with ``dry_run=True`` the provider does not touch any network
+    and returns a ready-to-send booking message with a deep link to the dealer
+    form. Real POST (``create_booking``) is fail-closed: it only proceeds when
+    the ``CHANGAN_REAL_POST`` flag is explicitly enabled (stage 2).
+    """
+
+    def __init__(
+        self,
+        dry_run: bool = False,
+        auto_send: bool = False,
+        knowledge_base: TOKnowledgeBase | None = None,
+    ) -> None:
+        super().__init__(dry_run=dry_run, auto_send=auto_send)
+        self.knowledge = knowledge_base or TOKnowledgeBase()
+
+    @classmethod
+    def provider_name(cls) -> str:
+        return "changan"
+
+    def _deep_link(self, request: BookingRequest) -> str | None:
+        base = "https://changan-krd.ru"
+        params: dict[str, str] = {}
+        if request.mileage is not None:
+            params["mileage"] = str(request.mileage)
+        if request.service_type:
+            params["service"] = str(request.service_type)
+        query = f"?{'&'.join(f'{k}={v}' for k, v in params.items())}" if params else ""
+        return f"{base}{query}"
+
+    async def create_booking(self, request: BookingRequest) -> BookingResult:
+        """Real booking via Changan form POST.
+
+        Fail-closed: requires explicit ``CHANGAN_REAL_POST`` opt-in flag.
+        Real transport is implemented only after form validation (stage 2).
+        """
+        from home_bills_agent.config import settings
+
+        if not getattr(settings, "CHANGAN_REAL_POST", False):
+            return BookingResult(
+                ok=False,
+                provider="changan",
+                booking_id=None,
+                confirmation_url=None,
+                error=(
+                    "Реальная запись в форму дилера отключена (CHANGAN_REAL_POST). "
+                    "Используйте режим DRY_RUN — готовое сообщение с ссылкой на форму."
+                ),
+                dry_run=False,
+            )
+        return BookingResult(
+            ok=False,
+            provider="changan",
+            booking_id=None,
+            confirmation_url=None,
+            error="Реальный POST в форму дилера не реализован (fail-closed).",
+            dry_run=False,
+        )
+
+    async def generate_booking_message(self, request: BookingRequest) -> str:
+        """Generate ready booking message with TO knowledge + deep link (DRY_RUN)."""
+        lines: list[str] = []
+        lines.append("🔧 Заявка на ТО — Changan")
+        lines.append(f"Авто: {request.user_id}")
+        if request.mileage is not None:
+            entry = self.knowledge.upcoming_service(mileage=request.mileage, service_interval_km=10000)
+            if entry is not None:
+                lines.append(self.knowledge.describe(entry))
+        lines.append(f"Тип работ: {request.service_type}")
+        lines.append(f"Время: {request.scheduled_at:%d.%m.%Y %H:%M}")
+        lines.append(f"Примечания: {request.notes or '—'}")
+        link = self._deep_link(request)
+        lines.append(f"Ссылка на форму дилера: {link or '—'}")
+        return "\n".join(lines)
