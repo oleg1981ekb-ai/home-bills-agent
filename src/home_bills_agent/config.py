@@ -52,6 +52,12 @@ class Settings:
     # Auto send
     AUTO_SEND: bool = False
 
+    # Car service agent (Car Service Agent) settings
+    CAR_SERVICE_REMIND_BEFORE_KM: int = 1000
+    CAR_BOOKING_PROVIDER: str = "telegram"  # telegram | whatsapp | yclients
+    CAR_DRY_RUN: bool = False
+    CAR_AUTO_SEND: bool = False
+
     # Whitelist of allowed users (TELEGRAM_USER_ID)
     WHITELISTED_USERS: list[str] = field(default_factory=list)
 
@@ -107,6 +113,16 @@ class Settings:
         self.CONFIDENCE_MIN = float(env.get("CONFIDENCE_MIN", str(self.CONFIDENCE_MIN)))
         self.DRY_RUN = env.get("DRY_RUN", "false").lower() in ("true", "1", "yes")
         self.AUTO_SEND = env.get("AUTO_SEND", "false").lower() in ("true", "1", "yes")
+        self.CAR_SERVICE_REMIND_BEFORE_KM = int(
+            env.get("CAR_SERVICE_REMIND_BEFORE_KM", str(self.CAR_SERVICE_REMIND_BEFORE_KM))
+        )
+        self.CAR_BOOKING_PROVIDER = env.get("CAR_BOOKING_PROVIDER", self.CAR_BOOKING_PROVIDER)
+        self.CAR_DRY_RUN = (
+            env.get("CAR_DRY_RUN", str(self.CAR_DRY_RUN)).lower() in ("true", "1", "yes")
+        )
+        self.CAR_AUTO_SEND = (
+            env.get("CAR_AUTO_SEND", str(self.CAR_AUTO_SEND)).lower() in ("true", "1", "yes")
+        )
         whitelist = env.get("WHITELISTED_USERS", "")
         self.WHITELISTED_USERS = [u.strip() for u in whitelist.split(",") if u.strip()]
 

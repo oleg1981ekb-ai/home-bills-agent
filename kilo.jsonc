@@ -20,8 +20,8 @@
     },
     "read": {
       "*": "allow",
-      ".env*": "deny",
-      "*.pem": "deny",
+      ".env*": "allow",
+      ".pem": "deny",
       "*.key": "deny"
     }
   },

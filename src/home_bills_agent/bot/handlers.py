@@ -15,6 +15,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 
 from home_bills_agent.assistant.vision import VisionResult, is_confident, recognize_reading
+from home_bills_agent.bot.keyboards import domain_selector_kb
 from home_bills_agent.config import settings
 from home_bills_agent.payment.links import build_payment_link
 from home_bills_agent.providers.anapa_vodokanal.client import get_vodokanal_client
@@ -129,33 +130,120 @@ def _check_once_per_day(fsm: CycleFSM) -> bool:
     )
 
 
-async def _reply_with_menu(message: Message) -> None:
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="💰 Узнать начисление / Оплатить", callback_data="pay_menu")],
-            [InlineKeyboardButton(text="🔄 Сбросить цикл", callback_data="reset_cycle")],
-        ]
-    )
-    await message.answer(
-        "👋 Привет! Я бот Анапа Водоканал.\n\n"
-        "Отправь целое показание счётчика, например: 100\n\n"
-        "Команды: /start, /status, /help, /pay",
-        reply_markup=kb,
-    )
-
-
 @router.message(F.text == "/start")
 async def cmd_start(message: Message) -> None:
-    await _reply_with_menu(message)
+    """Показать меню выбора домена."""
+    await message.answer(
+        "🏠 Home Bills Agent\n\n"
+        "Выберите домен:",
+        reply_markup=domain_selector_kb(),
+    )
+
+
+@router.callback_query(F.data == "domain:water")
+async def cb_domain_water(callback: CallbackQuery) -> None:
+    """Переключение в домен водоканала."""
+    await callback.answer()
+    await callback.message.edit_text(
+        "💧 Домен: Анапа Водоканал\n\n"
+        "Выберите действие:",
+        reply_markup=_water_menu_kb(),
+    )
+
+
+@router.callback_query(F.data == "domain:car")
+async def cb_domain_car(callback: CallbackQuery) -> None:
+    """Переключение в домен Car Service Agent."""
+    await callback.answer()
+    await callback.message.edit_text(
+        "🚗 Домен: Авто — Пробег и ТО\n\n"
+        "Выберите действие:",
+        reply_markup=_car_menu_kb(),
+    )
+
+
+def _water_menu_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📏 Ввести показания", callback_data="water:mileage")],
+            [InlineKeyboardButton(text="💳 Оплата / Начисление", callback_data="water:pay")],
+            [InlineKeyboardButton(text="ℹ️ Статус цикла", callback_data="water:status")],
+            [InlineKeyboardButton(text="🏠 Выбор домена", callback_data="domain:select")],
+        ]
+    )
+
+
+def _car_menu_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📏 Ввести пробег", callback_data="car:mileage")],
+            [InlineKeyboardButton(text="🔧 Записаться на ТО", callback_data="car:book")],
+            [InlineKeyboardButton(text="ℹ️ Профиль авто", callback_data="car:profile")],
+            [InlineKeyboardButton(text="🏠 Выбор домена", callback_data="domain:select")],
+        ]
+    )
+
+
+@router.message(F.text == "/water")
+async def cmd_water(message: Message) -> None:
+    """Переключение в домен водоканала."""
+    await message.answer(
+        "💧 Домен: Анапа Водоканал\n\n"
+        "Выберите действие:",
+        reply_markup=_water_menu_kb(),
+    )
+
+
+@router.message(F.text == "/car")
+async def cmd_car(message: Message) -> None:
+    """Переключение в домен Car Service Agent."""
+    await message.answer(
+        "🚗 Домен: Авто — Пробег и ТО\n\n"
+        "Выберите действие:",
+        reply_markup=_car_menu_kb(),
+    )
+
+
+@router.callback_query(F.data == "domain:select")
+async def cb_domain_select(callback: CallbackQuery) -> None:
+    """Вернуться к выбору домена."""
+    await callback.answer()
+    await callback.message.edit_text(
+        "🏠 Home Bills Agent\n\nВыберите домен:",
+        reply_markup=domain_selector_kb(),
+    )
+
+
+@router.callback_query(F.data == "water:mileage")
+async def cb_water_mileage(callback: CallbackQuery) -> None:
+    """Подсказка: отправьте показание счётчика текстом."""
+    await callback.answer()
+    await callback.message.answer(
+        "📏 Отправьте целое показание счётчика, например: 100"
+    )
+
+
+@router.callback_query(F.data == "water:pay")
+async def cb_water_pay(callback: CallbackQuery) -> None:
+    """Запросить начисление и показать ссылку на оплату."""
+    await callback.answer()
+    await cmd_pay(callback.message)
+
+
+@router.callback_query(F.data == "water:status")
+async def cb_water_status(callback: CallbackQuery) -> None:
+    """Показать статус текущего цикла."""
+    await callback.answer()
+    await cmd_status(callback.message)
 
 
 @router.message(F.text == "/help")
 async def cmd_help(message: Message) -> None:
     await message.answer(
         "📋 Доступные команды:\n"
-        "/start — главное меню\n"
+        "/start — главное меню (выбор домена: ЖКХ / Авто)\n"
+        "/water — переключить в домен ЖКХ\n"
+        "/car — переключить в домен Авто\n"
         "/status — текущий цикл\n"
         "/pay — узнать начисление и перейти к оплате\n"
         "/help — помощь\n"
