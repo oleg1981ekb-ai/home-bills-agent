@@ -20,3 +20,21 @@ def admin_backend_menu_keyboard(current_backend: str) -> InlineKeyboardMarkup:
     back_btn = InlineKeyboardButton(text="↩️ Назад", callback_data="admin:back")
 
     return InlineKeyboardMarkup(inline_keyboard=[[httpx_btn, pw_btn], [back_btn]])
+
+
+def domain_selector_kb() -> InlineKeyboardMarkup:
+    """
+    Inline-клавиатура выбора домена при старте бота.
+
+    :return: InlineKeyboardMarkup с выбором домена.
+    """
+    water_btn = InlineKeyboardButton(
+        text="💧 ЖКХ — Водоснабжение",
+        callback_data="domain:water",
+    )
+    car_btn = InlineKeyboardButton(
+        text="🚗 Авто — Пробег и ТО",
+        callback_data="domain:car",
+    )
+
+    return InlineKeyboardMarkup(inline_keyboard=[[water_btn, car_btn]])
