@@ -24,6 +24,7 @@ from home_bills_agent.domains.car.anomaly import is_mileage_anomaly
 from home_bills_agent.domains.car.fsm import CarState
 from home_bills_agent.providers.car_service import (
     BookingRequest,
+    ChanganExpocarProvider,
     TelegramBookingProvider,
     YclientsBookingProvider,
 )
@@ -264,12 +265,22 @@ async def cb_car_booking_confirm(callback: CallbackQuery, state: FSMContext) -> 
         if getattr(settings, "CAR_BOOKING_PROVIDER", "telegram") == "yclients"
         else TelegramBookingProvider
     )
-    provider = provider_cls(
-        dry_run=getattr(settings, "CAR_DRY_RUN", settings.DRY_RUN),
-        auto_send=getattr(settings, "CAR_AUTO_SEND", settings.AUTO_SEND),
-    )
+    if getattr(settings, "CAR_BOOKING_PROVIDER", "telegram") == "changan":
+        provider = ChanganExpocarProvider(
+            dry_run=getattr(settings, "CAR_DRY_RUN", settings.DRY_RUN),
+            auto_send=getattr(settings, "CAR_AUTO_SEND", settings.AUTO_SEND),
+            knowledge_base=data.get("knowledge_base"),
+        )
+    else:
+        provider = provider_cls(
+            dry_run=getattr(settings, "CAR_DRY_RUN", settings.DRY_RUN),
+            auto_send=getattr(settings, "CAR_AUTO_SEND", settings.AUTO_SEND),
+        )
 
     scheduled_at = datetime.fromisoformat(data["scheduled_at"])
+    # Pull mileage from FSM state (set during mileage input)
+    state_data = await state.get_data()
+    mileage = state_data.get("last_mileage")
     request = BookingRequest(
         user_id=str(callback.from_user.id),
         car_profile_id=1,  # placeholder until car profile registration
@@ -277,6 +288,8 @@ async def cb_car_booking_confirm(callback: CallbackQuery, state: FSMContext) -> 
         estimated_cost=None,
         scheduled_at=scheduled_at,
         slot_token=data.get("slot_token"),
+        mileage=mileage,
+        car_model=data.get("car_model"),
     )
 
     result = await provider.book(request)
@@ -290,6 +303,9 @@ async def cb_car_booking_confirm(callback: CallbackQuery, state: FSMContext) -> 
         if result.dry_run:
             text += "\n🧪 Режим DRY_RUN — реальная отправка не выполнялась.\n"
             text += "Для реальной записи отключите CAR_DRY_RUN в настройках."
+        # Append Changan-specific ready message & deep link
+        if isinstance(provider, ChanganExpocarProvider):
+            text += "\n\n" + await provider.generate_booking_message(request)
         kb = BACK_TO_MENU_KB
     else:
         text = (
