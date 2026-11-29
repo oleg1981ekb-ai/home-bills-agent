@@ -1,7 +1,7 @@
 """Review draft writer for the Ozon domain (ADR-0008).
 
 Generates a review *draft* from user-provided facts using an LLM
-(anthropic | openrouter) or an offline template fallback.
+(anthropic | openrouter | groq | ollama | template fallback).
 
 Rules:
 - Only user-supplied facts (and facts visible on the photo) may be used.
@@ -19,8 +19,6 @@ from dataclasses import dataclass, field
 from home_bills_agent.config import settings
 
 logger = logging.getLogger(__name__)
-
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 REVIEW_TONES = ("short", "neutral")
 DEFAULT_TONE = "neutral"
@@ -137,113 +135,31 @@ def _validate_draft_payload(text: str, facts: ReviewFacts) -> ReviewDraft:
         flags=flags,
         ok=True,
         error=None,
-        provider="llm",
     )
 
 
 async def compose_review(facts: ReviewFacts) -> ReviewDraft:
-    """Compose a review draft. DRY_RUN-first: no publication, draft only."""
-    provider = (getattr(settings, "OZON_REVIEW_PROVIDER", "anthropic") or "anthropic").lower()
+    """Compose a review draft. DRY_RUN-first: no publication, draft only.
 
-    if provider == "template":
-        return _template_compose(facts)
+    Uses ``LLMClient`` (unified AsyncOpenAI-based client) with provider selection
+    from ``settings.LLM_PROVIDER``. Falls back to the offline template
+    when no API key is available or the provider is ``template``.
+    """
+    # Lazy import to avoid circular dependency (llm_client imports ReviewFacts).
+    from home_bills_agent.assistant.llm_client import LLMClient
 
-    if provider == "openrouter":
-        if not getattr(settings, "OPENROUTER_API_KEY", ""):
-            logger.warning("OPENROUTER_API_KEY not set, falling back to template")
-            return _template_compose(facts)
-        from openai import AsyncOpenAI
+    provider_name = (getattr(settings, "LLM_PROVIDER", "groq") or "groq").lower()
 
-        client = AsyncOpenAI(
-            api_key=settings.OPENROUTER_API_KEY,
-            base_url=OPENROUTER_BASE_URL,
-            default_headers={
-                "HTTP-Referer": "https://github.com/home-bills-agent",
-                "X-Title": "Home Bills Agent",
-            },
-        )
-        resp = await client.chat.completions.create(
-            model=settings.OZON_REVIEW_MODEL,
-            temperature=0.1,
-            max_tokens=600,
-            response_format={"type": "json_object"},
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "Ты — помощник, составляющий черновик отзыва о товаре. "
-                        "Используй только факты из входных данных. "
-                        "Верни строго JSON: {\"text\": str, \"tone\": str, \"rating\": int, \"flags\": list[str]}. "
-                        "Если факты, которые ты хочешь включить, не были в входных данных — "
-                        "не включай и укажи их в flags. "
-                        "rating должен совпадать с оценкой пользователя. "
-                        "tone должен быть из разрешённых."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": (
-                                f"Название товара: {facts.product_name}\n"
-                                f"Оценка: {facts.rating}/5\n"
-                                f"Плюсы: {facts.likes or '—'}\n"
-                                f"Минусы: {facts.dislikes or '—'}\n"
-                                f"Фото: {facts.photo_summary or 'нет'}"
-                            ),
-                        }
-                    ],
-                },
-            ],
-        )
-        content = resp.choices[0].message.content or ""
-        draft = _validate_draft_payload(content, facts)
-        draft.provider = "openrouter"
-        return draft
+    client = LLMClient(provider_name=provider_name)
+    result = await client.complete(facts)
 
-    # default: anthropic
-    if not getattr(settings, "ANTHROPIC_API_KEY", ""):
-        logger.warning("ANTHROPIC_API_KEY not set, falling back to template")
-        return _template_compose(facts)
-    from anthropic import AsyncAnthropic
+    if result.ok and result.draft.ok:
+        return result.draft
 
-    client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY)
-    resp = await client.messages.create(
-        model=settings.OZON_REVIEW_MODEL,
-        max_tokens=600,
-        temperature=0.1,
-        system=(
-            "Ты — помощник, составляющий черновик отзыва о товаре. "
-            "Используй только факты из входных данных. "
-            "Верни строго JSON: {\"text\": str, \"tone\": str, \"rating\": int, \"flags\": list[str]}. "
-            "Если факты, которые ты хочешь включить, не были в входных данных — "
-            "не включай и укажи их в flags. "
-            "rating должен совпадать с оценкой пользователя. "
-            "tone должен быть из разрешённых."
-        ),
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": (
-                            f"Название товара: {facts.product_name}\n"
-                            f"Оценка: {facts.rating}/5\n"
-                            f"Плюсы: {facts.likes or '—'}\n"
-                            f"Минусы: {facts.dislikes or '—'}\n"
-                            f"Фото: {facts.photo_summary or 'нет'}"
-                        ),
-                    }
-                ],
-            }
-        ],
+    # Fallback to template if the provider failed
+    logger.warning(
+        "LLM compose failed (provider=%s, error=%s), falling back to template",
+        provider_name,
+        result.error,
     )
-    text = ""
-    for block in resp.content:
-        if block.type == "text":
-            text += block.text
-    draft = _validate_draft_payload(text, facts)
-    draft.provider = "anthropic"
-    return draft
+    return _template_compose(facts)

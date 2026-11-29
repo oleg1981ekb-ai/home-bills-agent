@@ -65,10 +65,14 @@ class Settings:
     # Ozon domain — MVP review draft generation (ADR-0008)
     OZON_PROVIDER: str = "dryrun"  # dryrun | api
     OZON_REAL_POST: bool = False
-    OZON_REVIEW_PROVIDER: str = "anthropic"  # anthropic | openrouter | template
     OZON_REVIEW_TONES: str = "short,neutral"
     OZON_REVIEW_DAILY_LIMIT: int = 3
-    OZON_REVIEW_MODEL: str = "claude-sonnet-4-5"
+
+    # Unified LLM client for composing review drafts (ADR-0009)
+    LLM_PROVIDER: str = "groq"  # openrouter | groq | ollama | template
+    LLM_BASE_URL: str = ""  # auto per provider, override for Ollama e.g. http://localhost:11434/v1
+    LLM_API_KEY: str = ""  # key for groq / openrouter
+    LLM_MODEL: str = "qwen/qwen3-8b-27b"
 
     # Whitelist of allowed users (TELEGRAM_USER_ID)
     WHITELISTED_USERS: list[str] = field(default_factory=list)
@@ -146,12 +150,15 @@ class Settings:
         self.OZON_REAL_POST = (
             env.get("OZON_REAL_POST", str(self.OZON_REAL_POST)).lower() in ("true", "1", "yes")
         )
-        self.OZON_REVIEW_PROVIDER = env.get("OZON_REVIEW_PROVIDER", self.OZON_REVIEW_PROVIDER)
         self.OZON_REVIEW_TONES = env.get("OZON_REVIEW_TONES", self.OZON_REVIEW_TONES)
         self.OZON_REVIEW_DAILY_LIMIT = int(
             env.get("OZON_REVIEW_DAILY_LIMIT", str(self.OZON_REVIEW_DAILY_LIMIT))
         )
-        self.OZON_REVIEW_MODEL = env.get("OZON_REVIEW_MODEL", self.OZON_REVIEW_MODEL)
+        # Unified LLM client (ADR-0009)
+        self.LLM_PROVIDER = env.get("LLM_PROVIDER", self.LLM_PROVIDER)
+        self.LLM_BASE_URL = env.get("LLM_BASE_URL", self.LLM_BASE_URL)
+        self.LLM_API_KEY = env.get("LLM_API_KEY", self.LLM_API_KEY)
+        self.LLM_MODEL = env.get("LLM_MODEL", self.LLM_MODEL)
         whitelist = env.get("WHITELISTED_USERS", "")
         self.WHITELISTED_USERS = [u.strip() for u in whitelist.split(",") if u.strip()]
 
