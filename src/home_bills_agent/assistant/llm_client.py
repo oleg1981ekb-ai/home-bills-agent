@@ -42,7 +42,7 @@ DEFAULT_BASE_URLS = {
 DEFAULT_MODELS = {
     "openrouter": "claude-sonnet-4-5",
     "groq": "qwen/qwen3-8b-27b",
-    "ollama": "qwen3:8b",
+    "ollama": "qwen2.5-coder:7b",
 }
 
 
@@ -112,7 +112,7 @@ class LLMClient:
         )
         self.model = (
             getattr(settings, "LLM_MODEL", "")
-            or DEFAULT_MODELS.get(self.provider_name, "claude-sonnet-4-5")
+            or DEFAULT_MODELS.get(self.provider_name, "qwen/qwen3-8b-27b")
         )
         self._client: AsyncOpenAI | None = None
 
@@ -134,12 +134,13 @@ class LLMClient:
             return CompletionResult(ok=draft.ok, draft=draft)
 
         try:
-            resp = await self.client.chat.completions.create(
-                model=self.model,
-                temperature=0.1,
-                max_tokens=600,
-                response_format={"type": "json_object"},
-                messages=[
+            # Ollama may not support response_format in OpenAI-compatible mode.
+            # Use it only for providers that do; Ollama receives JSON instruction via system prompt.
+            kwargs: dict[str, object] = {
+                "model": self.model,
+                "temperature": 0.1,
+                "max_tokens": 600,
+                "messages": [
                     {"role": "system", "content": REVIEW_SYSTEM_PROMPT},
                     {
                         "role": "user",
@@ -152,7 +153,10 @@ class LLMClient:
                         ),
                     },
                 ],
-            )
+            }
+            if self.provider_name != "ollama":
+                kwargs["response_format"] = {"type": "json_object"}
+            resp = await self.client.chat.completions.create(**kwargs)
             text = (resp.choices[0].message.content or "").strip()
             if not text:
                 return CompletionResult(ok=False, error="empty_response_from_provider")
