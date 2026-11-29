@@ -19,7 +19,12 @@ from dataclasses import dataclass
 
 from openai import AsyncOpenAI
 
-from home_bills_agent.assistant.review_writer import ReviewDraft, ReviewFacts, _template_compose
+from home_bills_agent.assistant.review_writer import (
+    ReviewDraft,
+    ReviewFacts,
+    _template_compose,
+    allowed_tones,
+)
 from home_bills_agent.config import settings
 
 logger = logging.getLogger(__name__)
@@ -28,10 +33,12 @@ REVIEW_SYSTEM_PROMPT = (
     "Ты — помощник, составляющий черновик отзыва о товаре. "
     "Используй только факты из входных данных. "
     "Верни строго JSON: {\"text\": str, \"tone\": str, \"rating\": int, \"flags\": list[str]}. "
-    "Если факты, которые ты хочешь включить, не были в входных данных — "
-    "не включай и укажи их в flags. "
+    "В flags пиши ТОЛЬКО новые конкретные факты, которых НЕ было во входных данных "
+    "(например, характеристики, бренды, события, конкретные свойства). "
+    "Общие формулировки («хороший товар», «рекомендую», «подходит для дома»), "
+    "а также мета-заметки («нет фото», «не указано») — НЕ пиши в flags. "
     "rating должен совпадать с оценкой пользователя. "
-    "tone должен быть из разрешённых."
+    "tone должен быть из разрешённых (short / neutral / короткий / нейтральный)."
 )
 
 DEFAULT_BASE_URLS = {
@@ -72,7 +79,7 @@ def _validate_draft(payload: dict, facts: ReviewFacts) -> ReviewDraft:
             ok=False,
             error="invalid_rating",
         )
-    if tone not in ("short", "neutral"):
+    if tone not in allowed_tones():
         return ReviewDraft(
             text=draft_text,
             tone=tone,
