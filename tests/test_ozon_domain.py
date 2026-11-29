@@ -16,7 +16,7 @@ from home_bills_agent.assistant.review_writer import (
 
 
 def test_allowed_tones_default():
-    assert allowed_tones() == ("short", "neutral")
+    assert allowed_tones() == ("short", "neutral", "короткий", "нейтральный")
 
 
 def test_is_within_daily_limit():

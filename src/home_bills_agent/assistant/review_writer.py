@@ -20,7 +20,7 @@ from home_bills_agent.config import settings
 
 logger = logging.getLogger(__name__)
 
-REVIEW_TONES = ("short", "neutral")
+REVIEW_TONES = ("short", "neutral", "короткий", "нейтральный")
 DEFAULT_TONE = "neutral"
 
 

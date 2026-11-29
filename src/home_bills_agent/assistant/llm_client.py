@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 
 from openai import AsyncOpenAI
@@ -158,13 +159,19 @@ class LLMClient:
                 kwargs["response_format"] = {"type": "json_object"}
             resp = await self.client.chat.completions.create(**kwargs)
             text = (resp.choices[0].message.content or "").strip()
+            draft = ReviewDraft(text="", tone=facts.tone, rating=int(facts.rating), ok=False, error="empty_response_from_provider")
             if not text:
-                return CompletionResult(ok=False, error="empty_response_from_provider")
-            payload = json.loads(text)
+                return CompletionResult(ok=False, draft=draft, error="empty_response_from_provider")
+            try:
+                cleaned = re.sub(r"^\s*```[a-zA-Z0-9]*\s*", "", text.strip())
+                cleaned = re.sub(r"\s*```\s*$", "", cleaned.strip())
+                payload = json.loads(cleaned)
+            except json.JSONDecodeError:
+                return CompletionResult(ok=False, draft=draft, error="invalid_json_from_provider")
             draft = _validate_draft(payload, facts)
             draft.provider = self.provider_name
             if not draft.ok:
-                return CompletionResult(ok=False, error=draft.error, draft=draft)
+                return CompletionResult(ok=False, draft=draft, error=draft.error)
             return CompletionResult(ok=True, draft=draft)
 
         except Exception as exc:
