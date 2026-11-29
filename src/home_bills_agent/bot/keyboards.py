@@ -36,5 +36,9 @@ def domain_selector_kb() -> InlineKeyboardMarkup:
         text="🚗 Авто — Пробег и ТО",
         callback_data="domain:car",
     )
+    ozon_btn = InlineKeyboardButton(
+        text="📦 Озон — Покупки с умом",
+        callback_data="domain:ozon",
+    )
 
-    return InlineKeyboardMarkup(inline_keyboard=[[water_btn, car_btn]])
+    return InlineKeyboardMarkup(inline_keyboard=[[water_btn, car_btn], [ozon_btn]])
