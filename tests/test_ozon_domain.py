@@ -86,6 +86,41 @@ async def test_compose_review_template_provider():
 
 
 @pytest.mark.asyncio
+async def test_llm_client_ollama_defaults():
+    """LLMClient for Ollama resolves default base_url and model."""
+    from home_bills_agent.assistant.llm_client import DEFAULT_BASE_URLS, DEFAULT_MODELS, LLMClient
+
+    client = LLMClient(provider_name="ollama")
+    assert client.base_url == "http://localhost:11434/v1"
+    assert client.model == "qwen2.5-coder:7b"
+    assert DEFAULT_BASE_URLS["ollama"] == "http://localhost:11434/v1"
+    assert DEFAULT_MODELS["ollama"] == "qwen2.5-coder:7b"
+
+
+@pytest.mark.asyncio
+async def test_llm_client_ollama_complete_no_response_format():
+    """Ollama provider should not pass response_format (not supported / use JSON via prompt)."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from home_bills_agent.assistant.llm_client import LLMClient
+    from home_bills_agent.assistant.review_writer import ReviewFacts
+
+    client = LLMClient(provider_name="ollama")
+    mock_resp = MagicMock()
+    mock_resp.choices = [MagicMock()]
+    mock_resp.choices[0].message.content = '{"text": "t", "tone": "short", "rating": 5, "flags": []}'
+    client._client = MagicMock()
+    client.client.chat.completions.create = AsyncMock(return_value=mock_resp)
+
+    facts = ReviewFacts(product_name="X", rating=5, likes="", dislikes="", tone="short")
+    result = await client.complete(facts)
+    assert result.ok is True
+    assert result.draft.ok is True
+    kwargs = client.client.chat.completions.create.call_args.kwargs
+    assert "response_format" not in kwargs
+
+
+@pytest.mark.asyncio
 async def test_compose_review_llm_without_keys_falls_back_to_template():
     """Without an API key, composer falls back to the offline template."""
     from home_bills_agent.assistant import llm_client as lc
