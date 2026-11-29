@@ -89,15 +89,6 @@ def _validate_draft(payload: dict, facts: ReviewFacts) -> ReviewDraft:
             ok=False,
             error=f"tone_not_allowed:{tone}",
         )
-    if flags:
-        return ReviewDraft(
-            text=draft_text,
-            tone=tone,
-            rating=rating,
-            flags=flags,
-            ok=False,
-            error="added_facts:" + ",".join(flags),
-        )
     if not draft_text:
         return ReviewDraft(
             text="", tone=tone, rating=rating, flags=flags, ok=False, error="empty_text"
