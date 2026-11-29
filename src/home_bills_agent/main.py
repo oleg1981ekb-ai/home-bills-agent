@@ -16,6 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from home_bills_agent.bot.handlers import router as water_router
 from home_bills_agent.config import settings
 from home_bills_agent.domains.car import car_router
+from home_bills_agent.domains.ozon import ozon_router
 from home_bills_agent.scheduler import jobs
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,10 @@ async def main() -> None:
 
     bot = Bot(token=settings.TELEGRAM_BOT_TOKEN)
     dp = Dispatcher(storage=MemoryStorage())
-    # Car router must be registered BEFORE the water router so that numeric
-    # mileage inputs from the car domain are not swallowed by the water regex.
+    # Domain routers must be registered BEFORE the water router so that
+    # state-gated numeric/text inputs from other domains are not swallowed
+    # by the water domain's catch-all handlers.
+    dp.include_router(ozon_router)
     dp.include_router(car_router)
     dp.include_router(water_router)
 
