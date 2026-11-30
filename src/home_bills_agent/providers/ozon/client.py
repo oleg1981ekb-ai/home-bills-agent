@@ -41,7 +41,7 @@ class OzonDryRunProvider(OzonProvider):
     async def compose_review_draft(
         self, facts: ReviewFacts, *, llm_provider: str | None = None
     ) -> ReviewDraft:
-        draft = await compose_review(facts, provider_name=llm_provider)
+        draft = await compose_review(facts, provider_name=llm_provider, fallback_to_template=False)
         draft.provider = f"ozon-dry-run:{draft.provider}"
         return draft
 

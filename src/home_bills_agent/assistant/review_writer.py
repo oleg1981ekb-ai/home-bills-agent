@@ -142,13 +142,16 @@ async def compose_review(
     facts: ReviewFacts,
     *,
     provider_name: str | None = None,
+    fallback_to_template: bool = True,
 ) -> ReviewDraft:
     """Compose a review draft. DRY_RUN-first: no publication, draft only.
 
     Uses ``LLMClient`` (unified AsyncOpenAI-based client) with provider selection
     from ``settings.LLM_PROVIDER`` or an explicit ``provider_name`` override.
-    Falls back to the offline template when no API key is available or the
-    provider is ``template``.
+
+    When ``fallback_to_template`` is False (per-request selection, ADR-0010), a
+    provider failure returns the failed draft so the caller can surface a named
+    error instead of silently substituting the offline template.
     """
     # Lazy import to avoid circular dependency (llm_client imports ReviewFacts).
     from home_bills_agent.assistant.llm_client import LLMClient
@@ -159,6 +162,15 @@ async def compose_review(
     result = await client.complete(facts)
 
     if result.ok and result.draft.ok:
+        return result.draft
+
+    if not fallback_to_template:
+        # Surface the failure (ADR-0010 Stage 5): never silently mask it.
+        logger.warning(
+            "LLM compose failed (provider=%s, error=%s), returning failed draft",
+            provider_name,
+            result.error,
+        )
         return result.draft
 
     # Fallback to template if the provider failed

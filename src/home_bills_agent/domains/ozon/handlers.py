@@ -175,6 +175,26 @@ def _result_kb() -> InlineKeyboardMarkup:
     )
 
 
+def _draft_error_kb(failed_provider: str | None) -> InlineKeyboardMarkup:
+    """Error-recovery keyboard (ADR-0010 Stage 5)."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔄 Повторить", callback_data="ozon:error:retry"
+                ),
+                InlineKeyboardButton(
+                    text="Другой провайдер", callback_data="ozon:error:other"
+                ),
+            ],
+            [
+                InlineKeyboardButton(text="📄 Шаблон", callback_data="ozon:error:template"),
+                InlineKeyboardButton(text="❌ Отмена", callback_data="ozon:error:cancel"),
+            ],
+        ]
+    )
+
+
 # ── Entry points ──
 @router.message(F.text == "/ozon")
 async def cmd_ozon(message: Message, state: FSMContext) -> None:
@@ -378,12 +398,13 @@ async def _generate_draft(event: CallbackQuery, state: FSMContext) -> None:
 
     draft = await provider.compose_review_draft(facts, llm_provider=llm_provider)
     if not draft.ok:
-        # Stage 5: Named error + retry/other/template buttons (ADR-0010)
+        # Stage 5 (ADR-0010): named error + retry/other/template buttons.
         prov_name = llm_provider.upper() if llm_provider else "Unknown"
         await event.message.answer(
-            f"❌ {prov_name}: {draft.error or 'неизвестная ошибка'}"
+            f"❌ {prov_name}: {draft.error or 'неизвестная ошибка'}\n"
+            "Черновик не публикуется.",
+            reply_markup=_draft_error_kb(llm_provider),
         )
-        await state.clear()
         return
 
     _save_draft(str(event.from_user.id), draft, facts)
@@ -424,6 +445,41 @@ async def cb_ozon_result_regenerate(callback: CallbackQuery, state: FSMContext) 
     await state.set_state(OzonState.COMPOSING_REVIEW)
     await state.update_data(step=4, likes="")
     await callback.message.answer("Выберите тон отзыва:", reply_markup=_tone_kb())
+
+
+@router.callback_query(F.data.startswith("ozon:error:"), OzonState.COMPOSING_REVIEW)
+async def cb_ozon_error(callback: CallbackQuery, state: FSMContext) -> None:
+    """Handle draft generation error recovery (ADR-0010 Stage 5)."""
+    action = callback.data.split(":", 2)[2]
+
+    if action == "retry":
+        await callback.answer("🔄 Повторяю...")
+        await _generate_draft(callback, state)
+        return
+
+    if action == "other":
+        # Back to provider selection
+        await callback.answer()
+        await state.set_state(OzonState.PROVIDER_SELECT)
+        await callback.message.edit_text(
+            "Выберите модель для отзыва:",
+            reply_markup=provider_keyboard(str(callback.from_user.id)),
+        )
+        return
+
+    if action == "template":
+        await callback.answer("📄 Использую шаблон...")
+        await state.update_data(selected_provider="template")
+        await _generate_draft(callback, state)
+        return
+
+    if action == "cancel":
+        await callback.answer("❌ Отменено")
+        await state.clear()
+        await callback.message.answer(
+            "📦 Домен: Озон — Покупки с умом\n\nВыберите действие:",
+            reply_markup=_ozon_menu_kb(),
+        )
 
 
 @router.callback_query(F.data == "ozon:result:cancel", OzonState.REVIEW_READY)
