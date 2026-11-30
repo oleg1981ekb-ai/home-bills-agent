@@ -55,7 +55,7 @@ PROVIDERS: dict[str, dict[str, object]] = {
     },
     "gemini": {
         "label": "🔷 Gemini (Google)",
-        "model": "gemini-1.5-flash",
+        "model": "gemini-3.8-flash",
         "requires_key": "GOOGLE_API_KEY",
     },
     "openrouter": {
@@ -87,7 +87,7 @@ DEFAULT_BASE_URLS = {
 DEFAULT_MODELS = {
     "openrouter": "claude-sonnet-4-5",
     "groq": "qwen/qwen3-8b-27b",
-    "gemini": "gemini-1.5-flash",
+    "gemini": "gemini-3.8-flash",
     "ollama": "qwen2.5-coder:7b",
 }
 

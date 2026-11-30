@@ -49,14 +49,14 @@ def test_default_base_urls_includes_gemini():
 def test_default_models_includes_gemini():
     """Gemini added to DEFAULT_MODELS."""
     assert "gemini" in DEFAULT_MODELS
-    assert DEFAULT_MODELS["gemini"] == "gemini-1.5-flash"
+    assert DEFAULT_MODELS["gemini"] == "gemini-3.8-flash"
 
 
 def test_llm_client_gemini_defaults():
     """LLMClient for Gemini resolves default base_url and model."""
     client = LLMClient(provider_name="gemini")
     assert client.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
-    assert client.model == "gemini-1.5-flash"
+    assert client.model == "gemini-3.8-flash"
 
 
 def test_llm_client_openrouter_defaults():
@@ -76,12 +76,15 @@ def test_probe_key_provider_missing_key():
     # Clear cache
     import home_bills_agent.assistant.llm_client as lc
     lc._avail_cache.clear()
-    # Temporarily ensure keys are not set
+    # Temporarily ensure keys are not set (env + settings)
     os.environ.pop("GROQ_API_KEY", None)
     os.environ.pop("GOOGLE_API_KEY", None)
     os.environ.pop("OPENROUTER_API_KEY", None)
+    settings.GROQ_API_KEY = ""
+    settings.GOOGLE_API_KEY = ""
+    settings.OPENROUTER_API_KEY = ""
+    settings.LLM_API_KEY = ""
 
-    # Settings keys are empty by default in test env
     assert _probe_provider("groq", PROVIDERS["groq"]) is False
     assert _probe_provider("gemini", PROVIDERS["gemini"]) is False
     assert _probe_provider("openrouter", PROVIDERS["openrouter"]) is False
@@ -92,9 +95,14 @@ def test_available_providers_returns_only_available():
     # Clear cache for deterministic tests
     import home_bills_agent.assistant.llm_client as lc
     lc._avail_cache.clear()
+    # Clear both env and settings
     os.environ.pop("GROQ_API_KEY", None)
     os.environ.pop("GOOGLE_API_KEY", None)
     os.environ.pop("OPENROUTER_API_KEY", None)
+    settings.GROQ_API_KEY = ""
+    settings.GOOGLE_API_KEY = ""
+    settings.OPENROUTER_API_KEY = ""
+    settings.LLM_API_KEY = ""
 
     # template is always available, ollama may be available if running
     avail = available_providers()
@@ -147,6 +155,18 @@ def test_per_user_preference_persistence():
 
 def test_provider_keyboard_includes_only_available():
     """provider_keyboard shows only available providers."""
+    # Clear both env and settings so providers are hermetic
+    os.environ.pop("GROQ_API_KEY", None)
+    os.environ.pop("GOOGLE_API_KEY", None)
+    os.environ.pop("OPENROUTER_API_KEY", None)
+    settings.GROQ_API_KEY = ""
+    settings.GOOGLE_API_KEY = ""
+    settings.OPENROUTER_API_KEY = ""
+    settings.LLM_API_KEY = ""
+
+    import home_bills_agent.assistant.llm_client as lc
+    lc._avail_cache.clear()
+
     kb = provider_keyboard("test_user_kb")
     # template always available
     buttons = [btn.text for row in kb.inline_keyboard for btn in row]
