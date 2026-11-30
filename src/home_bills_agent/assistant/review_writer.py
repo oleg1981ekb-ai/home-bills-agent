@@ -138,17 +138,22 @@ def _validate_draft_payload(text: str, facts: ReviewFacts) -> ReviewDraft:
     )
 
 
-async def compose_review(facts: ReviewFacts) -> ReviewDraft:
+async def compose_review(
+    facts: ReviewFacts,
+    *,
+    provider_name: str | None = None,
+) -> ReviewDraft:
     """Compose a review draft. DRY_RUN-first: no publication, draft only.
 
     Uses ``LLMClient`` (unified AsyncOpenAI-based client) with provider selection
-    from ``settings.LLM_PROVIDER``. Falls back to the offline template
-    when no API key is available or the provider is ``template``.
+    from ``settings.LLM_PROVIDER`` or an explicit ``provider_name`` override.
+    Falls back to the offline template when no API key is available or the
+    provider is ``template``.
     """
     # Lazy import to avoid circular dependency (llm_client imports ReviewFacts).
     from home_bills_agent.assistant.llm_client import LLMClient
 
-    provider_name = (getattr(settings, "LLM_PROVIDER", "groq") or "groq").lower()
+    provider_name = (provider_name or getattr(settings, "LLM_PROVIDER", "groq") or "groq").lower()
 
     client = LLMClient(provider_name=provider_name)
     result = await client.complete(facts)

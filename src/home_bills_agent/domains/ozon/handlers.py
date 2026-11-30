@@ -25,12 +25,14 @@ from aiogram.types import (
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from home_bills_agent.assistant.llm_client import PROVIDERS, available_providers
 from home_bills_agent.assistant.review_writer import ReviewDraft, ReviewFacts
 from home_bills_agent.config import settings
 from home_bills_agent.domains.ozon.fsm import OzonState
 from home_bills_agent.domains.ozon.knowledge import allowed_tones, is_within_daily_limit
 from home_bills_agent.domains.ozon.models import Base as OzonBase
 from home_bills_agent.domains.ozon.models import OzonEvent, OzonReviewDraft
+from home_bills_agent.domains.ozon.preferences import provider_keyboard, set_user_pref
 from home_bills_agent.providers.ozon import OzonApiProvider, OzonDryRunProvider, OzonProvider
 from home_bills_agent.storage.db import DEFAULT_DB_PATH
 
@@ -228,15 +230,13 @@ async def cb_ozon_review_start(callback: CallbackQuery, state: FSMContext) -> No
 
 @router.callback_query(F.data == "ozon:receipt:yes")
 async def cb_ozon_receipt_yes(callback: CallbackQuery, state: FSMContext) -> None:
-    """Receipt confirmed — begin guided composition (step 1: product)."""
-    await state.set_state(OzonState.COMPOSING_REVIEW)
-    await state.update_data(step=1)
+    """Receipt confirmed — show provider selection (ADR-0010)."""
+    user_id = str(callback.from_user.id)
+    await state.set_state(OzonState.PROVIDER_SELECT)
     await callback.answer("✅ Подтверждено")
     await callback.message.edit_text(
-        "Шаг 1 из 4. Введите название товара:",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🏠 Выбор домена", callback_data="domain:select")]]
-        ),
+        "🤖 Выберите модель для отзыва:",
+        reply_markup=provider_keyboard(user_id),
     )
 
 
@@ -248,6 +248,45 @@ async def cb_ozon_receipt_no(callback: CallbackQuery, state: FSMContext) -> None
     await callback.message.edit_text(
         "Составление отзыва доступно только после получения товара.\n/ozon — вернуться в меню.",
         reply_markup=_ozon_menu_kb(),
+    )
+
+
+# ── Provider selection (ADR-0010) ──
+@router.callback_query(F.data.startswith("ozon:provider:"), OzonState.PROVIDER_SELECT)
+async def cb_ozon_provider(callback: CallbackQuery, state: FSMContext) -> None:
+    """Handle provider selection."""
+    user_id = str(callback.from_user.id)
+    provider = callback.data.split(":", 2)[2]
+
+    if provider == "back":
+        # Back to receipt confirmation
+        await state.clear()
+        await callback.answer()
+        await callback.message.edit_text(
+            "Пожалуйста, подтвердите, что вы получили товар и пользовались им:",
+            reply_markup=_receipt_kb(),
+        )
+        return
+
+    # Validate provider is available
+    avail = available_providers()
+    if provider not in avail:
+        await callback.answer("Модель недоступна, выберите другую", show_alert=True)
+        return
+
+    # Persist preference
+    set_user_pref(user_id, provider)
+
+    await state.update_data(selected_provider=provider)
+    await state.set_state(OzonState.COMPOSING_REVIEW)
+    await state.update_data(step=1)
+    await callback.answer(f"Выбрано: {PROVIDERS[provider]['label']}")
+
+    await callback.message.edit_text(
+        "Шаг 1 из 4. Введите название товара:",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="🏠 Выбор домена", callback_data="domain:select")]]
+        ),
     )
 
 
@@ -325,16 +364,24 @@ async def _generate_draft(event: CallbackQuery, state: FSMContext) -> None:
         tone=str(data.get("tone", "short")),
     )
 
+    llm_provider = data.get("selected_provider")
+    if not llm_provider:
+        # Fall back to user preference or global default
+        from home_bills_agent.domains.ozon.preferences import get_user_pref
+        llm_provider = get_user_pref(str(event.from_user.id))
+
     provider: OzonProvider
     if getattr(settings, "OZON_PROVIDER", "dryrun") == "api":
         provider = OzonApiProvider()
     else:
         provider = OzonDryRunProvider()
 
-    draft = await provider.compose_review_draft(facts)
+    draft = await provider.compose_review_draft(facts, llm_provider=llm_provider)
     if not draft.ok:
+        # Stage 5: Named error + retry/other/template buttons (ADR-0010)
+        prov_name = llm_provider.upper() if llm_provider else "Unknown"
         await event.message.answer(
-            f"❌ Не удалось составить отзыв: {draft.error or 'неизвестная ошибка'}"
+            f"❌ {prov_name}: {draft.error or 'неизвестная ошибка'}"
         )
         await state.clear()
         return

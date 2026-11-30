@@ -33,6 +33,10 @@ class Settings:
     OPENROUTER_API_KEY: str = ""
     VISION_PROVIDER: str = "anthropic"  # anthropic | openrouter
 
+    # Provider API keys for per-request LLM selection (ADR-0010)
+    GROQ_API_KEY: str = ""
+    GOOGLE_API_KEY: str = ""
+
     # Scheduler
     TZ: str = "Europe/Moscow"
     WINDOW_START: int = 1
@@ -118,6 +122,8 @@ class Settings:
         self.VISION_MODEL = env.get("VISION_MODEL", self.VISION_MODEL)
         self.OPENROUTER_API_KEY = env.get("OPENROUTER_API_KEY", self.OPENROUTER_API_KEY)
         self.VISION_PROVIDER = env.get("VISION_PROVIDER", self.VISION_PROVIDER)
+        self.GROQ_API_KEY = env.get("GROQ_API_KEY", self.GROQ_API_KEY)
+        self.GOOGLE_API_KEY = env.get("GOOGLE_API_KEY", self.GOOGLE_API_KEY)
         self.TZ = env.get("TZ", self.TZ)
         self.WINDOW_START = int(env.get("WINDOW_START", str(self.WINDOW_START)))
         self.WINDOW_END = int(env.get("WINDOW_END", str(self.WINDOW_END)))
