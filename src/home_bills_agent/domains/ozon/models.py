@@ -3,6 +3,7 @@
 Isolated domain (ADR-0006/0008). Tables:
 - ozon_review_drafts — generated review drafts (never published in MVP)
 - ozon_events — event journal for the Ozon domain
+- ozon_user_prefs — per-user LLM provider preference (ADR-0010)
 """
 
 from __future__ import annotations
@@ -45,6 +46,26 @@ class OzonReviewDraft(Base):
         return (
             f"<OzonReviewDraft(user_id={self.user_id!r}, "
             f"product={self.product_name!r}, status={self.status!r})>"
+        )
+
+
+class OzonUserPref(Base):
+    """Per-user LLM provider preference (ADR-0010).
+
+    Stores the user's preferred provider for review generation.
+    Falls back to global ``settings.LLM_PROVIDER`` when no record exists.
+    """
+
+    __tablename__ = "ozon_user_prefs"
+
+    user_id = Column(String, primary_key=True)
+    preferred_provider = Column(String, nullable=False, default="groq")
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def __repr__(self) -> str:
+        return (
+            f"<OzonUserPref(user_id={self.user_id!r}, "
+            f"preferred_provider={self.preferred_provider!r})>"
         )
 
 

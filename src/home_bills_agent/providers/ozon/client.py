@@ -25,7 +25,9 @@ class OzonProvider(ABC):
         """Return provider identifier."""
 
     @abstractmethod
-    async def compose_review_draft(self, facts: ReviewFacts) -> ReviewDraft:
+    async def compose_review_draft(
+        self, facts: ReviewFacts, *, llm_provider: str | None = None
+    ) -> ReviewDraft:
         """Compose a review draft from user facts (never publishes)."""
 
 
@@ -36,8 +38,10 @@ class OzonDryRunProvider(OzonProvider):
     def provider_name(cls) -> str:
         return "ozon-dry-run"
 
-    async def compose_review_draft(self, facts: ReviewFacts) -> ReviewDraft:
-        draft = await compose_review(facts)
+    async def compose_review_draft(
+        self, facts: ReviewFacts, *, llm_provider: str | None = None
+    ) -> ReviewDraft:
+        draft = await compose_review(facts, provider_name=llm_provider, fallback_to_template=False)
         draft.provider = f"ozon-dry-run:{draft.provider}"
         return draft
 
@@ -49,7 +53,9 @@ class OzonApiProvider(OzonProvider):
     def provider_name(cls) -> str:
         return "ozon-api"
 
-    async def compose_review_draft(self, facts: ReviewFacts) -> ReviewDraft:
+    async def compose_review_draft(
+        self, facts: ReviewFacts, *, llm_provider: str | None = None
+    ) -> ReviewDraft:
         return ReviewDraft(
             text="",
             tone=facts.tone,
