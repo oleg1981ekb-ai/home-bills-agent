@@ -14,6 +14,7 @@ from home_bills_agent.assistant.llm_client import (
     DEFAULT_BASE_URLS,
     DEFAULT_MODELS,
     PROVIDERS,
+    CompletionResult,
     LLMClient,
     _probe_provider,
     available_providers,
@@ -207,5 +208,40 @@ def test_compose_review_accepts_provider_override():
         draft = await compose_review(facts, provider_name="template")
         assert draft.ok is True
         assert draft.provider == "template"
+
+    asyncio.run(test())
+
+
+def test_compose_review_no_silent_fallback_on_error():
+    """With fallback_to_template=False, a provider failure is surfaced, not masked."""
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+
+    from home_bills_agent.assistant.review_writer import (
+        ReviewDraft,
+        ReviewFacts,
+        compose_review,
+    )
+
+    facts = ReviewFacts(product_name="Test", rating=5, likes="", dislikes="", tone="short")
+    failed = CompletionResult(
+        ok=False,
+        draft=ReviewDraft(
+            text="", tone="short", rating=5, ok=False, error="provider_error: Error code: 503"
+        ),
+        error="provider_error: Error code: 503",
+    )
+
+    async def test():
+        with patch(
+            "home_bills_agent.assistant.llm_client.LLMClient.complete",
+            new=AsyncMock(return_value=failed),
+        ):
+            draft = await compose_review(
+                facts, provider_name="gemini", fallback_to_template=False
+            )
+            # Must NOT silently return the template draft
+            assert draft.ok is False
+            assert "503" in (draft.error or "")
 
     asyncio.run(test())
